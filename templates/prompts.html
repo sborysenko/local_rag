@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Local RAG – Query</title>
+  <link rel="stylesheet" href="/static/css/style.css"/>
+</head>
+<body>
+  <header class="app-bar">
+    <h1>Prompting</h1>
+  </header>
+
+  <main class="container">
+    <!-- Row 1: Vector Database + Ask -->
+    <div class="top-bar">
+      <a class="md-btn" href="/">⬅ Back</a>
+    </div>
+
+    <div class="row-2">
+      <section class="card">
+        <h2>Vector Database</h2>
+        <div class="field-row">
+          <label for="dbSelect">Select DB</label>
+          <select id="dbSelect"></select>
+        </div>
+        <div id="metaBox" class="meta-box"></div>
+      </section>
+
+      <section class="card">
+        <h2>Prompts</h2>
+        <div class="field-row">
+          <label for="chunkingModel">Prompts model</label>
+          <select id="chunkingModel"></select>
+        </div>
+        <div class="field-row">
+          <label for="topK">Top K</label>
+          <input type="number" id="topK" min="1" value="5"/>
+        </div>
+
+        <label for="userPrompt">Prompt</label>
+        <textarea id="userPrompt" rows="5" placeholder="Ask a question about the selected DB..."></textarea>
+
+        <div class="actions">
+          <button id="promptsBtn" class="md-btn">Show prompts</button>
+          <button id="findChunksBtn" class="md-btn primary">Find Chunks</button>
+        </div>
+        <div id="status" class="status"></div>
+      </section>
+    </div>
+
+    <!-- Row 2: Selected Chunks -->
+    <section class="card">
+      <h2>Prompts variants</h2>
+      <pre id="promptsBox"></pre>
+    </section>
+
+    <section class="card">
+      <h2>Selected Chunks</h2>
+      <pre id="chunksBox"></pre>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Made with Flask + LangChain + Chroma</span>
+  </footer>
+
+  <script src="/static/js/prompts.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+flask
+flask_cors
+werkzeug
+langchain
+langchain_ollama
+langchain_openai
+langchain_community
+langchain-core
+langchain_chroma
+langchain_huggingface

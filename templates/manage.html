@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Manage Documents</title>
+  <link rel="stylesheet" href="/static/css/style.css"/>
+  <style>
+    .doc-list {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .doc-card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      background: var(--surface);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+    .doc-meta {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <header class="app-bar">
+    <h1>Manage Documents</h1>
+  </header>
+
+  <main class="container">
+    <div class="top-bar">
+      <a class="md-btn" href="/">⬅ Back</a>
+      <a class="md-btn primary" href="/upload">Upload Document</a>
+    </div>
+
+    <div class="doc-list" id="docList">
+      <!-- Database entries will be inserted here by JS -->
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span>Manage vector databases</span>
+  </footer>
+
+  <script>
+    const themeToggle = document.getElementById("themeToggle");
+    const currentTheme = localStorage.getItem("theme") || "dark";
+
+    async function loadDocs() {
+      const res = await fetch("/api/vector_dbs");
+      const data = await res.json();
+      const list = document.getElementById("docList");
+      list.innerHTML = "";
+
+      data.forEach(db => {
+        const card = document.createElement("div");
+        card.className = "doc-card";
+
+        const left = document.createElement("div");
+        left.innerHTML = `
+          <h3>${db.name}</h3>
+          <pre class="doc-meta">${JSON.stringify(db.meta, null, 2)}</pre>
+        `;
+
+        const right = document.createElement("div");
+        const btn = document.createElement("button");
+        btn.className = "md-btn danger";
+        btn.innerText = "Remove";
+        btn.onclick = async () => {
+          if (confirm("Remove " + db.name + "?")) {
+            await fetch("/api/remove_db/" + db.name, { method: "DELETE" });
+            loadDocs();
+          }
+        };
+        right.appendChild(btn);
+
+        card.appendChild(left);
+        card.appendChild(right);
+
+        list.appendChild(card);
+      });
+    }
+
+    loadDocs();
+
+    if (currentTheme === "light") {
+        document.body.classList.add("light-theme");
+        if (themeToggle) themeToggle.textContent = "☀️";
+    }
+
+  </script>
+</body>
+</html>

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Local RAG – Upload</title>
+  <link rel="stylesheet" href="/static/css/style.css"/>
+</head>
+<body>
+  <header class="app-bar">
+    <h1>Upload Document</h1>
+    <nav>
+      <a class="md-btn" href="/">Back to Main</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div class="top-bar">
+      <a class="md-btn" href="/manage">⬅ Back</a>
+    </div>
+
+    <section class="card">
+      <h2>Upload Document</h2>
+
+      <div class="field-row">
+        <label for="file">Files</label>
+        <button id="fileChooser" class="md-btn">Choose files</button>
+        <input type="file" id="file" class="file-input" accept=".txt,.md,.pdf" multiple/>
+      </div>
+
+      <ul id="fileList" class="files-list"></ul>
+
+      <div class="grid-2">
+        <div class="field-col">
+          <label for="engine">Embeddings Engine</label>
+          <select id="engine">
+            <option value="HuggingFaceEmbeddings" selected>HuggingFaceEmbeddings</option>
+            <option value="OllamaEmbeddings">OllamaEmbeddings</option>
+            <option value="OpenAIEmbeddings">OpenAIEmbeddings</option>
+          </select>
+        </div>
+        <div class="field-col">
+          <label for="model">Model</label>
+          <select id="model"></select>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="field-col">
+          <label for="chunkAlgo">Chunking</label>
+          <select id="chunkAlgo">
+          </select>
+        </div>
+        <div class="field-col">
+          <label for="chunkSize">Chunk Size</label>
+          <input type="number" id="chunkSize" min="100" value="800"/>
+        </div>
+        <div class="field-col">
+          <label for="chunkOverlap">Chunk Overlap</label>
+          <input type="number" id="chunkOverlap" min="0" value="100"/>
+        </div>
+      </div>
+
+      <div class="field-row">
+        <label for="dbName">DB Name (optional)</label>
+        <input type="text" id="dbName" placeholder="Defaults to filename"/>
+      </div>
+
+      <div class="actions">
+        <button id="previewBtn" class="md-btn">Preview chunks</button>
+        <button id="uploadBtn" class="md-btn primary">Create Vector DB</button>
+      </div>
+      <div id="uploadStatus" class="status"></div>
+    </section>
+
+    <section class="card">
+      <h2>Chunks</h2>
+      <pre id="chunksPreview"></pre>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Made with Flask + LangChain + Chroma</span>
+  </footer>
+
+  <script src="/static/js/upload.js"></script>
+</body>
+</html>
