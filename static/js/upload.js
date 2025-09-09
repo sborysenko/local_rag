@@ -19,6 +19,7 @@ const dbName = document.getElementById('dbName');
 const previewBtn = document.getElementById('previewBtn');
 const uploadBtn = document.getElementById('uploadBtn');
 const uploadStatus = document.getElementById('uploadStatus');
+const chunkStatus = document.getElementById('chunksStatus');
 const previewArea = document.getElementById('chunksPreview');
 const fileListEl = document.getElementById('fileList');
 
@@ -31,17 +32,6 @@ async function loadModels(){
     const opt = document.createElement('option');
     opt.value = name; opt.textContent = name;
     model.appendChild(opt);
-  }
-}
-
-async function loadChunkers(){
-  const chunkers = await fetchJSON('/api/chunkers');
-  chunkAlgo.innerHTML = '';
-  for(const chunk of chunkers){
-    const opt = document.createElement('option');
-    opt.value = chunk;
-    opt.textContent = chunk;
-    chunkAlgo.appendChild(opt);
   }
 }
 
@@ -65,40 +55,88 @@ fileInput.addEventListener('change', () => {
   renderFileList();
 });
 
-function renderFileList() {
-  fileListEl.innerHTML = '';
-  selectedFiles.forEach((file, index) => {
-    const li = document.createElement('li');
-    li.className = "file-item";
+async function renderFileList() {
+    const models = await fetchJSON('/api/chunkers');
 
-    const div = document.createElement('div');
-    div.className = "file-info field-col"
+    fileListEl.innerHTML = '';
+    selectedFiles.forEach((file, index) => {
+        const li = document.createElement("li");
+        li.className = "card file-item";
+
+        // === Grid container ===
+        const grid2 = document.createElement("div");
+        grid2.className = "grid-2";
+
+        // === First column (file info + document name) ===
+        const col1 = document.createElement("div");
+        col1.className = "grid-1-4";
+
+        const col1Labels = document.createElement("div");
+        col1Labels.className = "file-info field-col";
+        col1Labels.innerHTML = `
+            <label class="grid-space" for="fileName${index}">File name:</label>
+            <label class="grid-space" for="documentName${index}">Document name:</label>
+        `;
+
+        const col1Fields = document.createElement("div");
+        col1Fields.className = "file-info field-col";
+        col1Fields.innerHTML = `
+            <span class="grid-space" id="fileName${index}">${file.name}</span>
+            <input type="text" placeholder="Document name" data-index="${index}" id="documentName${index}">
+        `;
+
+        col1.appendChild(col1Labels);
+        col1.appendChild(col1Fields);
+
+        // === Second column (chunking + size) ===
+        const col2 = document.createElement("div");
+        col2.className = "grid-1-4";
+
+        const col2Labels = document.createElement("div");
+        col2Labels.className = "file-info field-col";
+        col2Labels.innerHTML = `
+            <label class="grid-space" for="chunkSelect${index}">Chunking:</label>
+            <label class="grid-space" for="sizeText${index}">Chunk size:</label>
+        `;
 
 
-    const nameSpan = document.createElement('span');
-    nameSpan.textContent = file.name + " ";
-    nameSpan.className = "file-name"
+        const chunkSelect = document.createElement('select');
+        chunkSelect.id = 'chunkSelect' + index;
+        chunkSelect.innerHTML = '';
+        for(const name of models){
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.textContent = name;
+            chunkSelect.appendChild(opt);
+        }
+        const sizeText = document.createElement('input');
+        sizeText.type = 'number'
+        sizeText.id = 'sizeText' + index;
 
-    const docInput = document.createElement('input');
-    docInput.type = 'text';
-    docInput.placeholder = 'Document name';
-    docInput.className = 'doc-name-input';
-    docInput.dataset.index = index;
+        const col2Fields = document.createElement("div");
+        col2Fields.className = "file-info field-col";
+        col2Fields.appendChild(chunkSelect)
+        col2Fields.appendChild(sizeText)
 
-    div.appendChild(nameSpan);
-    div.appendChild(docInput);
+        col2.appendChild(col2Labels);
+        col2.appendChild(col2Fields);
 
-    const removeBtn = document.createElement('button');
-    removeBtn.textContent = "❌";
-    removeBtn.className = "remove-btn"
-    removeBtn.addEventListener('click', () => {
-      selectedFiles.splice(index, 1);
-      renderFileList();
-    });
+        // Append both columns into grid
+        grid2.appendChild(col1);
+        grid2.appendChild(col2);
 
-    li.appendChild(div);
-    li.appendChild(removeBtn);
-    fileListEl.appendChild(li);
+        const removeBtn = document.createElement('button');
+        removeBtn.textContent = "❌";
+        removeBtn.className = "remove-btn"
+        removeBtn.addEventListener('click', () => {
+            selectedFiles.splice(index, 1);
+            renderFileList();
+        });
+
+        // Add everything into <li>
+        li.appendChild(grid2);
+        li.appendChild(removeBtn);
+        fileListEl.appendChild(li);
   });
 }
 
@@ -114,14 +152,25 @@ uploadBtn.addEventListener('click', async () => {
   }
   uploadStatus.textContent = 'Uploading and indexing...';
   const form = new FormData();
+
   selectedFiles.forEach(f => form.append('files', f));
+  // Collect per-file metadata into a single JSON array
+  const fileInfos = selectedFiles.map((file, index) => {
+    const docInput = document.getElementById('documentName' + index);
+    const chunkSelect = document.getElementById('chunkSelect' + index);
+    const sizeInput = document.getElementById('sizeText' + index);
+
+    return {
+      fileName: file.name,
+      documentName: docInput?.value.trim() || file.name,
+      chunker: chunkSelect?.value || '',
+      chunkSize: sizeInput?.value || ''
+    };
+  });
+  form.append('filesInfo', JSON.stringify(fileInfos));
   form.append('engine', engine.value);
   form.append('model', model.value);
-  form.append('chunkAlgo', chunkAlgo.value);
-  form.append('chunkSize', chunkSize.value);
-  form.append('chunkOverlap', chunkOverlap.value);
   form.append('dbName', dbName.value);
-  form.append('documentNames', JSON.stringify(collectDocumentNames()));
 
   try{
     const res = await fetch('/api/upload', { method: 'POST', body: form });
@@ -139,13 +188,28 @@ previewBtn.addEventListener('click', async () => {
     alert('Choose at least one file first');
     return;
   }
-  uploadStatus.textContent = 'Splitting into chunks...';
+  chunksStatus.textContent = 'Splitting into chunks...';
   const form = new FormData();
-  selectedFiles.forEach(f => form.append('files', f));
-  form.append('chunkAlgo', chunkAlgo.value);
-  form.append('chunkSize', chunkSize.value);
-  form.append('chunkOverlap', chunkOverlap.value);
-  form.append('documentNames', JSON.stringify(collectDocumentNames()));
+
+  // Always send the raw files
+  selectedFiles.forEach(file => {
+    form.append('files', file);
+  });
+
+  // Collect per-file metadata into a single JSON array
+  const fileInfos = selectedFiles.map((file, index) => {
+    const docInput = document.getElementById('documentName' + index);
+    const chunkSelect = document.getElementById('chunkSelect' + index);
+    const sizeInput = document.getElementById('sizeText' + index);
+
+    return {
+      fileName: file.name,
+      documentName: docInput?.value.trim() || file.name,
+      chunker: chunkSelect?.value || '',
+      chunkSize: sizeInput?.value || ''
+    };
+  });
+  form.append('filesInfo', JSON.stringify(fileInfos));
 
   try{
     previewArea.textContent = '';
@@ -153,14 +217,14 @@ previewBtn.addEventListener('click', async () => {
     if(!res.ok){ throw new Error(await res.text()); }
     const data = await res.json();
     previewArea.textContent = data.chunks;
+    chunksStatus.textContent = '';
   }catch(err){
-    uploadStatus.textContent = 'Error: ' + err.message;
+    chunksStatus.textContent = 'Error: ' + err.message;
   }
 });
 
 (async function init(){
   await loadModels();
-  await loadChunkers();
 })();
 
 if (currentTheme === "light") {

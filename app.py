@@ -12,6 +12,7 @@ from src.embeddings.embeddings_engine import EmbeddingsEngine
 from src.utils.file_utils import allowed_file, read_text_from_file
 from src.utils.metadata import write_metadata, read_metadata
 from src.ai.rag_engine import RAGEngine
+from src.utils.ollama_models import get_ollama_llm_models
 
 # ---------------- Config ----------------
 DATABASE_ROOT = os.path.join(os.path.dirname(__file__), "database")
@@ -105,12 +106,10 @@ def api_models():
     engine = request.args.get("engine", "HuggingFaceEmbeddings")
     if engine == "HuggingFaceEmbeddings":
         # suggest a few good defaults; users can type other HF models too
-        return jsonify(["sentence-transformers/all-MiniLM-L6-v2",
-                        "sentence-transformers/all-mpnet-base-v2",
-                        "intfloat/e5-base-v2"])
+        return jsonify(EmbeddingsEngine.get_huggingface_models())
     elif engine == "OllamaEmbeddings":
         # common embedding models in Ollama
-        return jsonify(["nomic-embed-text", "mxbai-embed-large", "bge-m3"])
+        return jsonify(EmbeddingsEngine.get_ollama_models())
     elif engine == "OpenAIEmbeddings":
         # common embedding models in Ollama
         return jsonify(["text-embedding-3-small", "text-embedding-3-large"])
@@ -123,15 +122,12 @@ def api_chunking_models():
 
 @app.route("/api/llm_models", methods=["GET"])
 def api_llm_models():
-    # You can extend this to query `ollama list` dynamically.
-    return jsonify([
-        "hf.co/bartowski/Llama-3.1-Tulu-3-8B-GGUF:Q4_K_M",
-        "hf.co/bartowski/Llama-3.2-1B-Instruct-GGUF:Q4_K_M",
-        "gemma3:12b",
-        "llama3.1",
-        "hf.co/bartowski/aya-23-8B-GGUF:Q4_K_M",
-        "gpt-5-mini"
-    ])
+    if "LLM_MODELS" not in app.config:
+        llm_models = get_ollama_llm_models()
+        llm_models.append("gpt-5-mini")
+        app.config["LLM_MODELS"] = llm_models
+
+    return jsonify(app.config["LLM_MODELS"])
 
 @app.route("/api/chunkers", methods=["GET"])
 def get_chunkers():
@@ -191,48 +187,30 @@ def preview_chunks():
         if not files:
             return jsonify({"error": "no files uploaded"}), 400
 
-        doc_names = []
-        if "documentNames" in request.form:
-            try:
-                doc_names = json.loads(request.form["documentNames"])
-            except Exception:
-                doc_names = []
+        files_info = json.loads(request.form.get("filesInfo", "[]"))
 
         all_chunks = []
 
-        for idx,f in enumerate(files):
-            try:
-                if f.filename == "":
-                    return jsonify({"error": "empty filename"}), 400
-                if not allowed_file(f.filename):
-                    return jsonify({"error": "unsupported file type"}), 400
+        for file, info in zip(files, files_info):
+            if file.filename == "":
+                return jsonify({"error": "empty filename"}), 400
+            if not allowed_file(file.filename):
+                return jsonify({"error": "unsupported file type"}), 400
 
-                document_name = doc_names[idx] if idx < len(doc_names) and doc_names[idx] else os.path.splitext(f.filename)[0]
+            file_name = file.filename
+            document_name = info.get("documentName") if info.get("document_name") else file_name
+            chunker =  info.get("chunker")
+            chunk_size = int(info.get("chunkSize") or 500)
+            text = file.read().decode("utf-8", errors="ignore")
 
-                chunk_algo = request.form.get("chunkAlgo", "recursive")
-                chunk_size = int(request.form.get("chunkSize", 800))
-                chunk_overlap = int(request.form.get("chunkOverlap", 100))
+            chunk_engine = ChunkEngine(document_name, chunker, chunk_size)
+            documents = chunk_engine.split(text)
 
-                filename = secure_filename(f.filename)
-                save_path = os.path.join(UPLOAD_ROOT, filename)
-                f.save(save_path)
+            parts = [f"File: {document_name} — total chunks: {len(documents)}\n"]
+            for i, doc in enumerate(documents, start=1):
+                parts.append(f"- Chunk {i} ---- {doc.metadata} ----\n{doc.page_content.strip()}\n")
+            all_chunks.append("\n".join(parts))
 
-                # read file text (simple handler; you can extend for PDFs)
-                text = read_text_from_file(save_path)
-                if not text.strip():
-                    return jsonify({"error": "no extractable text"}), 400
-
-                # Chunk
-                chunker = ChunkEngine(document_name, chunk_algo, chunk_size, chunk_overlap)
-                documents = chunker.split(text)
-
-                parts = [f"File: {document_name} — total chunks: {len(documents)}\n"]
-
-                for i, doc in enumerate(documents, start=1):
-                    parts.append(f"- Chunk {i} ---- {doc.metadata} ----\n{doc.page_content.strip()}\n")
-                all_chunks.append("\n".join(parts))
-            finally:
-                os.remove(save_path)
         return jsonify({"ok": True, "chunks": "\n\n".join(all_chunks)})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -263,72 +241,65 @@ def api_run_ai():
 
 @app.route("/api/upload", methods=["POST"])
 def api_upload():
+    if "files" not in request.files:
+        return jsonify({"error": "no file uploaded"}), 400
+
     files = request.files.getlist("files")
     if not files:
         return jsonify({"error": "no files uploaded"}), 400
 
-    try:
-        doc_names = json.loads(request.form.get("documentNames", "[]"))
-    except Exception:
-        doc_names = []
+    files_info = json.loads(request.form.get("filesInfo", "[]"))
 
     engine = request.form.get("engine", "HuggingFaceEmbeddings")
     model = request.form.get("model", "")
-    chunk_algo = request.form.get("chunkAlgo", "recursive")
-    chunk_size = int(request.form.get("chunkSize", 800))
-    chunk_overlap = int(request.form.get("chunkOverlap", 100))
     db_name_override = request.form.get("dbName", "")
 
     all_docs = []
-    filenames = []
+    file_metas = []
 
-    for idx,f in enumerate(files):
-        try:
-            if f.filename == "":
-                return jsonify({"error": "empty filename"}), 400
-            if not allowed_file(f.filename):
-                return jsonify({"error": "unsupported file type"}), 400
+    for file, info in zip(files, files_info):
+        file_meta: dict[str, str] = {}
 
-            filename = secure_filename(f.filename)
-            filenames.append(filename)
-            save_path = os.path.join(UPLOAD_ROOT, filename)
-            f.save(save_path)
+        if file.filename == "":
+            return jsonify({"error": "empty filename"}), 400
+        if not allowed_file(file.filename):
+            return jsonify({"error": "unsupported file type"}), 400
 
-            # read file text (simple handler; you can extend for PDFs)
-            text = read_text_from_file(save_path)
+        file_name = file.filename
+        document_name = info.get("documentName") if info.get("documentName") else file_name
+        chunk_algorithm = info.get("chunker")
+        chunk_size = int(info.get("chunkSize") or 500)
+        text = file.read().decode("utf-8", errors="ignore")
 
-            if not text.strip():
-                return jsonify({"error": "no extractable text"}), 400
+        chunk_engine = ChunkEngine(document_name, chunk_algorithm, chunk_size)
+        documents = chunk_engine.split(text)
 
-            document_name = doc_names[idx] if idx < len(doc_names) and doc_names[idx] else os.path.splitext(filename)[0]
-            # Chunk
-            chunker = ChunkEngine(document_name, chunk_algo, chunk_size, chunk_overlap)
-            docs = chunker.split(text)
-            all_docs.extend(docs)
-        finally:
-            os.remove(save_path)
+        all_docs.extend(documents)
+
+        file_meta["file_name"] = file_name
+        file_meta["document_name"] = document_name
+        file_meta["chunking_algorithm"] = chunk_algorithm
+        file_meta["chunk_size"] = f"{chunk_size}"
+        file_metas.append(file_meta)
 
     if not all_docs:
         return jsonify({"error": "no valid files uploaded"}), 400
 
     # DB name
-    base_db_name = db_name_override.strip() or os.path.splitext(filename)[0]
+    base_db_name = db_name_override.strip()
     db_name = secure_filename(base_db_name)
     db_path = os.path.join(DATABASE_ROOT, db_name)
     os.makedirs(db_path, exist_ok=True)
 
     # Build embeddings & persist Chroma
     embeddings_engine = EmbeddingsEngine(db_path=db_path, engine=engine, model_name=model)
-    embeddings_engine.build(docs)
+    embeddings_engine.build(all_docs)
 
     # Write metadata
     write_metadata(db_path, {
-        "chunking_algorithm": chunk_algo,
-        "chunk_size": chunk_size,
-        "chunk_overlap": chunk_overlap,
-        "embeddings_engine": engine,
+       "embeddings_engine": engine,
         "embeddings_model": model or (engine == "HuggingFaceEmbeddings" and "sentence-transformers/all-MiniLM-L6-v2") or "nomic-embed-text",
-        "document_names": doc_names
+        "documents": file_metas
     })
 
     return jsonify({"ok": True, "dbName": db_name})

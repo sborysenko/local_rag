@@ -10,13 +10,16 @@
   <header class="app-bar">
     <h1>Local RAG</h1>
     <nav>
-      <a class="md-btn" href="/prompts">Prompts</a>
-      <a class="md-btn" href="/manage">Manage Documents</a>
-      <button id="themeToggle" class="md-btn">🌙</button>
+     <button id="themeToggle" class="md-btn">🌙</button>
     </nav>
   </header>
 
   <main class="container">
+    <div class="menu-bar">
+      <a class="md-btn" href="/prompts">Prompts & Chunks</a>
+      <a class="md-btn" href="/manage">Manage Documents</a>
+     </div>
+
     <!-- Row 1: Vector Database + Ask -->
     <div class="row-2">
       <section class="card">
@@ -46,8 +49,8 @@
       <label for="userPrompt">Prompt</label>
         <textarea id="userPrompt" rows="5" placeholder="Ask a question about the selected DB..."></textarea>
 
-        <div class="actions">
-          <button id="runAiBtn" class="md-btn primary">Run AI</button>
+        <div class="menu-bar">
+          <button id="runAiBtn" class="md-btn">Run AI</button>
         </div>
         <div id="status" class="status"></div>
       </section>

@@ -48,7 +48,7 @@ function showSelectedMeta(items){
 }
 
 async function loadPromptsModels(){
-  const models = await fetchJSON('/api/chunking_models');
+  const models = await fetchJSON('/api/llm_models');
   chunkingModel.innerHTML = '';
   for(const m of models){
     const opt = document.createElement('option');

@@ -6,6 +6,8 @@ from langchain_core.documents import Document
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_ollama import OllamaEmbeddings
 
+huggingface_embeddings_models = ["sentence-transformers/all-MiniLM-L6-v2", "sentence-transformers/all-mpnet-base-v2", "intfloat/e5-base-v2"]
+
 class EmbeddingsEngine:
     def __init__(self, db_path: str, engine: str, model_name: str):
         self.db_path = db_path
@@ -47,6 +49,21 @@ class EmbeddingsEngine:
     def top_chunks(chunks: list[Document], k:int=5)->list[Document]:
         # Step 3: Take top K
         return EmbeddingsEngine.sort_chunks(chunks)[:k]
+
+    @staticmethod
+    def get_huggingface_models():
+        return EmbeddingsEngine._get_models("HUGGING_EMBEDDINGS")
+
+    @staticmethod
+    def get_ollama_models():
+        return EmbeddingsEngine._get_models("OLLAMA_EMBEDDINGS")
+
+    @staticmethod
+    def _get_models(key: str):
+        models = os.getenv(key)
+        model_names = [model.strip() for model in models.split(',')]
+        return model_names
+
 
     def _build_embeddings(self, engine: str, model_name: str):
         if engine == "HuggingFaceEmbeddings":

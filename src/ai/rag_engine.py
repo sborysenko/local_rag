@@ -1,7 +1,7 @@
 import os
 import json
 from datetime import datetime
-from langchain_community.chat_models import ChatOllama
+from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
 from langchain_core.documents import Document
 
@@ -90,28 +90,21 @@ class RAGEngine:
         }
 
         # Записуємо у JSON-файл (append mode)
-        with open("log/ai_calls_log.json", "a", encoding="utf-8") as f:
-            f.write(json.dumps(log_entry, ensure_ascii=False) + "\n")
+        RAGEngine._write_log(log_entry)
 
         return text, docs
 
-#     def answer_query(self, query: str) -> (str, list[Document]):
-#         docs = self.find_sutable_chunks(query)
-#
-#         context = "\n\n".join([d.page_content for d in docs])
-#         prompt = f"""You are a helpful assistant. Use the following context to answer the question.
-# If the answer cannot be found in the context, say you are not sure.
-#
-# Context:
-# {context}
-#
-# Question: {query}
-#
-# Answer:"""
-#         answer = self.llm.invoke(prompt)
-#         # ensure answer is plain string
-#         try:
-#             text = answer.content if hasattr(answer, 'content') else str(answer)
-#         except Exception:
-#             text = str(answer)
-#         return text, docs
+    @staticmethod
+    def _write_log(log_entry):
+        try:
+            log_dir = "log"
+            os.makedirs(log_dir, exist_ok=True)
+
+            # Build filename with today's date
+            date_str = datetime.now().strftime("%Y-%m-%d")
+            log_file = os.path.join(log_dir, f"ai_calls_log_{date_str}.json")
+
+            with open(log_file, "a", encoding="utf-8") as f:
+                f.write(json.dumps(log_entry, indent=4, ensure_ascii=False) + "\n")
+        except Exception as e:
+            print(f"Failed to write log: {e}")

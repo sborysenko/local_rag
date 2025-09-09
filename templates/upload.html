@@ -16,12 +16,11 @@
 
   <main class="container">
     <div class="top-bar">
-      <a class="md-btn" href="/manage">⬅ Back</a>
+      <a class="md-btn field-row" href="/manage">⬅ Back</a>
     </div>
 
     <section class="card">
-      <h2>Upload Document</h2>
-
+      <h2>Selected Documents</h2>
       <div class="field-row">
         <label for="file">Files</label>
         <button id="fileChooser" class="md-btn">Choose files</button>
@@ -29,7 +28,10 @@
       </div>
 
       <ul id="fileList" class="files-list"></ul>
+    </section>
 
+    <section class="card">
+      <h2>Embeddings Engine</h2>
       <div class="grid-2">
         <div class="field-col">
           <label for="engine">Embeddings Engine</label>
@@ -44,37 +46,27 @@
           <select id="model"></select>
         </div>
       </div>
+    </section>
 
-      <div class="grid-3">
-        <div class="field-col">
-          <label for="chunkAlgo">Chunking</label>
-          <select id="chunkAlgo">
-          </select>
+    <section class="card">
+      <h2>Vector Store</h2>
+      <div class="file-item">
+        <div class="field-row">
+            <label for="dbName">DB Name</label>
+            <input type="text" id="dbName" placeholder="Defaults to filename"/>
         </div>
-        <div class="field-col">
-          <label for="chunkSize">Chunk Size</label>
-          <input type="number" id="chunkSize" min="100" value="800"/>
-        </div>
-        <div class="field-col">
-          <label for="chunkOverlap">Chunk Overlap</label>
-          <input type="number" id="chunkOverlap" min="0" value="100"/>
-        </div>
+        <button id="uploadBtn" class="md-btn field-row">Create Vector DB</button>
       </div>
 
-      <div class="field-row">
-        <label for="dbName">DB Name (optional)</label>
-        <input type="text" id="dbName" placeholder="Defaults to filename"/>
-      </div>
-
-      <div class="actions">
-        <button id="previewBtn" class="md-btn">Preview chunks</button>
-        <button id="uploadBtn" class="md-btn primary">Create Vector DB</button>
-      </div>
       <div id="uploadStatus" class="status"></div>
     </section>
 
     <section class="card">
-      <h2>Chunks</h2>
+      <div class="file-item">
+          <h2>Chunks</h2>
+          <button id="previewBtn" class="md-btn field-row">Preview chunks</button>
+      </div>
+      <div id="chunksStatus" class="status"></div>
       <pre id="chunksPreview"></pre>
     </section>
   </main>
