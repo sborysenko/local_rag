@@ -13,8 +13,6 @@ async function postJSON(url, data){
 const themeToggle = document.getElementById("themeToggle");
 const currentTheme = localStorage.getItem("theme") || "dark";
 
-const dbSelect = document.getElementById('dbSelect');
-const metaBox = document.getElementById('metaBox');
 const chunkingModel = document.getElementById('chunkingModel');
 const topK = document.getElementById('topK');
 const userPrompt = document.getElementById('userPrompt');
@@ -23,29 +21,6 @@ const chunksBox = document.getElementById('chunksBox');
 const promptsBtn = document.getElementById('promptsBtn');
 const findChunksBtn = document.getElementById('findChunksBtn');
 const status = document.getElementById('status');
-
-
-async function loadVectorDBs(){
-  const items = await fetchJSON('/api/dbs_list');
-  dbSelect.innerHTML = '';
-  for(const it of items){
-    const opt = document.createElement('option');
-    opt.value = it.name;
-    opt.textContent = it.name;
-    dbSelect.appendChild(opt);
-  }
-  showSelectedMeta(items);
-}
-
-function showSelectedMeta(items){
-  const name = dbSelect.value;
-  const it = items.find(x => x.name === name);
-  if(it && it.meta){
-    metaBox.textContent = JSON.stringify(it.meta, null, 2);
-  } else {
-    metaBox.textContent = 'No metadata found.';
-  }
-}
 
 async function loadPromptsModels(){
   const models = await fetchJSON('/api/llm_models');
@@ -57,19 +32,12 @@ async function loadPromptsModels(){
   }
 }
 
-dbSelect.addEventListener('change', async () => {
-  const items = await fetchJSON('/api/vector_dbs');
-  showSelectedMeta(items);
-});
-
 promptsBtn.addEventListener('click', async () => {
   status.textContent = 'Building prompts...'
   promptsBox.textContent = '';
   chunksBox.textContent = '';
   const payload = {
-    dbName: dbSelect.value,
     query: userPrompt.value,
-    topK: parseInt(topK.value || '5'),
     chunkingModel:chunkingModel.value
   };
   try{
@@ -86,7 +54,7 @@ findChunksBtn.addEventListener('click', async () => {
   promptsBox.textContent = '';
   chunksBox.textContent = '';
   const payload = {
-    dbName: dbSelect.value,
+    dbNames: getSelectedDatabases(),
     query: userPrompt.value,
     topK: parseInt(topK.value || '5'),
     chunkingModel: chunkingModel.value
@@ -102,7 +70,6 @@ findChunksBtn.addEventListener('click', async () => {
 });
 
 (async function init(){
-  await loadVectorDBs();
   await loadPromptsModels();
 })();
 

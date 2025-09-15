@@ -9,3 +9,4 @@ langchain_community
 langchain-core
 langchain_chroma
 langchain_huggingface
+sentence-transformers

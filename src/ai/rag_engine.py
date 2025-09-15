@@ -10,28 +10,31 @@ from src.embeddings.embeddings_engine import EmbeddingsEngine
 
 
 class RAGEngine:
-    def __init__(self, embeddings_engine: EmbeddingsEngine, prompts_engine: PromptsEngine, llm_model: str = "llama3", top_k:int = 5):
-        self.embeddings_engine = embeddings_engine
+    def __init__(self, embeddings_engines: list[EmbeddingsEngine], prompts_engine: PromptsEngine, llm_model: str, top_k:int, meta):
+        self.embeddings_engines = embeddings_engines
         self.prompts_engine = prompts_engine
         self.llm_model = llm_model
         self.top_k = top_k
+        self.meta = meta
         if self.llm_model == "gpt-5-mini":
             self.llm = ChatOpenAI(model="gpt-5-mini", api_key=os.getenv("OPENAI_API_KEY"))
         else:
             self.llm = ChatOllama(model=llm_model)
 
-    def find_sutable_chunks(self, query: str) -> (list[Document], list[str]):
+    def find_suitable_chunks(self, query: str) -> (list[Document], list[str]):
         prompts = self.prompts_engine.build_prompts(query)
         docs = []
-        docs.extend(self.embeddings_engine.find_chunks(query, k=self.top_k))
-        for prompt in prompts:
-            docs.extend(self.embeddings_engine.find_chunks(prompt, k=self.top_k))
+        for embeddings_engine in self.embeddings_engines:
+            docs.extend(embeddings_engine.find_chunks(query, k=self.top_k))
+            for prompt in prompts:
+                docs.extend(embeddings_engine.find_chunks(prompt, k=self.top_k))
+
         top = EmbeddingsEngine.top_chunks(docs, k=self.top_k)
         return top, prompts
 
     def answer_query(self, query: str) -> (str, list[Document]):
         # Отримуємо релевантні документи
-        docs, prompts = self.find_sutable_chunks(query)
+        docs, prompts = self.find_suitable_chunks(query)
 
         # Формуємо контекст з цитатами
         context_parts = []
@@ -45,21 +48,51 @@ class RAGEngine:
         context = "\n\n".join(context_parts)
 
         # Покращена підказка українською для підвищення якості відповіді
-        prompt = f"""Ви є корисним та уважним асистентом, що відповідає українською мовою. 
-    Використовуйте наведений нижче контекст для формування точної та зрозумілої відповіді на запитання.
-    
-    Правила:
-    1. Відповідайте чітко та зрозуміло, своїми словами.
-    2. Якщо у контексті є інформація, обов'язково використайте її.
-    3. У відповіді вказуйте посилання на відповідний документ і статтю у форматі: (Документ: <назва>, Стаття: <номер>).
-    4. Якщо інформації у контексті недостатньо — чесно зазначте, що Ви не впевнені.
-    
-    Контекст:
-    {context}
-    
-    Питання користувача: {query}
-    
-    Ваша відповідь:"""
+
+    # prompt = f"""Ви є корисним та уважним асистентом, що відповідає українською мовою.
+    # Використовуйте наведений нижче контекст для формування точної та зрозумілої відповіді на запитання.
+    #
+    # Правила:
+    # 1. Відповідайте чітко та зрозуміло, своїми словами.
+    # 2. Якщо у контексті є інформація, обов'язково використайте її.
+    # 3. У відповіді вказуйте посилання на відповідний документ і статтю у форматі: (Документ: <назва>, Стаття: <номер>).
+    # 4. Якщо інформації у контексті недостатньо — чесно зазначте, що Ви не впевнені.
+    #
+    # Контекст:
+    # {context}
+    #
+    # Питання користувача: {query}
+    #
+    # Ваша відповідь:"""
+
+        prompt = f"""
+Ти є корисним асистентом, який допомагає користувачам знаходити відповіді на їхні запитання, використовуючи надані текстові фрагменти як джерело інформації. 
+Твоя мета — надати точну та корисну відповідь, базуючись виключно на наданій інформації.
+
+Інструкції:
+
+Аналіз запитання: Уважно прочитай запитання користувача та зрозумій, яку інформацію він шукає.
+
+Пошук інформації: Використовуй надані текстові фрагменти для пошуку відповідної інформації. Кожен фрагмент містить назву документа, статтю та вміст.
+
+Формування відповіді:
+
+Надавай відповідь виключно на основі інформації з наданих текстових фрагментів.
+Якщо інформація міститься в кількох фрагментах, об'єднай її в одну відповідь.
+Вказуй назву документа та статтю, з яких взята інформація, у форматі: (Документ: [Назва документа], Стаття: [Номер статті]).
+Якщо інформація відсутня в наданих фрагментах, повідом про це користувача.
+
+Формат відповіді:
+
+Відповідь повинна бути чіткою, лаконічною та інформативною.
+Використовуй просту та зрозумілу мову.
+Якщо потрібно, наведи приклади або пояснення для кращого розуміння.
+
+Текстові фрагменти:
+{context}
+
+Запитання користувача: {query}
+        """
 
         # Викликаємо LLM
         answer = self.llm.invoke(prompt)
@@ -87,6 +120,7 @@ class RAGEngine:
             "ai_answer": text,
             "prompts_engine_model": getattr(self.prompts_engine, "llm_model", None),
             "llm_model": getattr(self, "llm_model", None),
+            "databases" : self.meta,
         }
 
         # Записуємо у JSON-файл (append mode)

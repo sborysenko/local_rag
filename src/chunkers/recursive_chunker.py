@@ -11,5 +11,5 @@ class RecursiveChunker(Chunker):
             chunk_size=chunk_size, chunk_overlap=chunk_overlap,
             separators=["\n\n", "\n", " ", ""])
 
-    def split(self, text: str) -> list[Document]:
+    def split(self, text: str, max_len:int = 1000) -> list[Document]:
         return self.splitter.split_documents([Document(page_content=text, metadata={'document': self.document_name})])

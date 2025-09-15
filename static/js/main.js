@@ -13,8 +13,6 @@ async function postJSON(url, data){
 const themeToggle = document.getElementById("themeToggle");
 const currentTheme = localStorage.getItem("theme") || "dark";
 
-const dbSelect = document.getElementById('dbSelect');
-const metaBox = document.getElementById('metaBox');
 const promptModel = document.getElementById('promptModel');
 const llmModel = document.getElementById('llmModel');
 const topK = document.getElementById('topK');
@@ -24,28 +22,6 @@ const aiResponse = document.getElementById('aiResponse');
 const findChunksBtn = document.getElementById('findChunksBtn');
 const runAiBtn = document.getElementById('runAiBtn');
 const status = document.getElementById('status');
-
-async function loadVectorDBs(){
-  const items = await fetchJSON('/api/dbs_list');
-  dbSelect.innerHTML = '';
-  for(const it of items){
-    const opt = document.createElement('option');
-    opt.value = it.name;
-    opt.textContent = it.name;
-    dbSelect.appendChild(opt);
-  }
-  showSelectedMeta(items);
-}
-
-function showSelectedMeta(items){
-  const name = dbSelect.value;
-  const it = items.find(x => x.name === name);
-  if(it && it.meta){
-    metaBox.textContent = JSON.stringify(it.meta, null, 2);
-  } else {
-    metaBox.textContent = 'No metadata found.';
-  }
-}
 
 async function loadPromptsModels(){
   const models = await fetchJSON('/api/llm_models');
@@ -69,10 +45,11 @@ async function loadLLMModels(){
 
 runAiBtn.addEventListener('click', async () => {
   status.textContent = 'Running AI...'
+  runAiBtn.disabled = true;
   chunksBox.textContent = '';
   aiResponse.textContent = '';
   const payload = {
-    dbName: dbSelect.value,
+    dbNames: getSelectedDatabases(),
     query: userPrompt.value,
     promptModel: promptModel.value,
     llmModel: llmModel.value,
@@ -86,15 +63,11 @@ runAiBtn.addEventListener('click', async () => {
     alert('Error: ' + err.message);
   }
   status.textContent = ''
-});
+  runAiBtn.disabled = false;
 
-dbSelect.addEventListener('change', async () => {
-  const items = await fetchJSON('/api/vector_dbs');
-  showSelectedMeta(items);
 });
 
 (async function init(){
-  await loadVectorDBs();
   await loadPromptsModels();
   await loadLLMModels();
 })();

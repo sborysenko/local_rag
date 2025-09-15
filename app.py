@@ -3,7 +3,6 @@ import json
 
 from flask import Flask, request, jsonify, render_template
 from flask_cors import CORS
-from werkzeug.utils import secure_filename
 import shutil
 
 from src.ai.prompts_engine import PromptsEngine
@@ -55,7 +54,6 @@ def manage_page():
 @app.route("/prompts")
 def prompts():
     return render_template("prompts.html")
-
 
 @app.route("/api/remove_db/<db_name>", methods=["DELETE"])
 def remove_db(db_name):
@@ -147,26 +145,36 @@ def api_find_prompts():
 @app.route("/api/find_chunks", methods=["POST"])
 def api_find_chunks():
     data = request.json or {}
-    db_name = data.get("dbName")
+    db_names = data.get("dbNames")
     query = data.get("query", "").strip()
     chunking_model = data.get("chunkingModel")
     top_k = int(data.get("topK", DEFAULT_TOP_K))
 
-    if not db_name or not query:
+    if not db_names or not query:
         return jsonify({"error": "dbName and query are required"}), 400
 
-    db_path = os.path.join(DATABASE_ROOT, secure_filename(db_name))
-    meta = read_metadata(db_path)
-    if not meta:
-        return jsonify({"error": "metadata not found for selected DB"}), 404
+    embeddings_engines = []
+    metas = []
 
-    embeddings_engine = EmbeddingsEngine(db_path=db_path, engine=meta.get("embeddings_engine"), model_name=meta.get("embeddings_model"))
+    for db_name in db_names:
+        db_path = os.path.join(DATABASE_ROOT, db_name)
+        meta = read_metadata(db_path)
+        if not meta:
+            return jsonify({"error": "metadata not found for selected DB"}), 404
+
+        embeddings_engine = EmbeddingsEngine(db_path=db_path, engine=meta.get("embeddings_engine"), model_name=meta.get("embeddings_model"))
+        embeddings_engines.append(embeddings_engine)
+        metas.append(meta)
+
     prompts_engine = PromptsEngine(chunking_model)
-    rag_engine = RAGEngine(embeddings_engine, prompts_engine, chunking_model, top_k)
-    top, prompts = rag_engine.find_sutable_chunks(query)
+    rag_engine = RAGEngine(embeddings_engines, prompts_engine, chunking_model, top_k, metas)
+    top, prompts = rag_engine.find_suitable_chunks(query)
 
     print("Find chunks:")
-    meta["prompt_model"]=chunking_model
+    meta = {
+        "prompt_model" : chunking_model,
+        "databases": metas,
+    }
     print(json.dumps(meta, indent=2, ensure_ascii=False))
     print(f"User query: {query}")
     print (f"Generated prompts:")
@@ -204,7 +212,7 @@ def preview_chunks():
             text = file.read().decode("utf-8", errors="ignore")
 
             chunk_engine = ChunkEngine(document_name, chunker, chunk_size)
-            documents = chunk_engine.split(text)
+            documents = chunk_engine.split(text, chunk_size)
 
             parts = [f"File: {document_name} — total chunks: {len(documents)}\n"]
             for i, doc in enumerate(documents, start=1):
@@ -218,23 +226,30 @@ def preview_chunks():
 @app.route("/api/run_ai", methods=["POST"])
 def api_run_ai():
     data = request.json or {}
-    db_name = data.get("dbName")
+    db_names = data.get("dbNames")
     query = data.get("query", "").strip()
     prompt_model = data.get("promptModel")
     llm_model = data.get("llmModel") or "llama3"
     top_k = int(data.get("topK", DEFAULT_TOP_K))
 
-    if not db_name or not query:
-        return jsonify({"error": "dbName and query are required"}), 400
+    if not db_names or not query:
+        return jsonify({"error": "dbNames and query are required"}), 400
 
-    db_path = os.path.join(DATABASE_ROOT, secure_filename(db_name))
-    meta = read_metadata(db_path)
-    if not meta:
-        return jsonify({"error": "metadata not found for selected DB"}), 404
+    embeddings_engines = []
+    metas = []
 
-    embeddings_engine = EmbeddingsEngine(db_path=db_path, engine=meta.get("embeddings_engine"), model_name=meta.get("embeddings_model"))
+    for db_name in db_names:
+        db_path = os.path.join(DATABASE_ROOT, db_name)
+        meta = read_metadata(db_path)
+        if not meta:
+            return jsonify({"error": "metadata not found for selected DB"}), 404
+
+        embeddings_engine = EmbeddingsEngine(db_path=db_path, engine=meta.get("embeddings_engine"), model_name=meta.get("embeddings_model"))
+        embeddings_engines.append(embeddings_engine)
+        metas.append(meta)
+
     prompts_engine = PromptsEngine(prompt_model)
-    rag_engine = RAGEngine(embeddings_engine, prompts_engine, llm_model, top_k)
+    rag_engine = RAGEngine(embeddings_engines, prompts_engine, llm_model, top_k, meta=metas)
     answer, top = rag_engine.answer_query(query)
 
     return jsonify({"chunks": [f"--- {d.metadata} ---\n{d.page_content}" for d in top], "answer": answer})
@@ -272,7 +287,7 @@ def api_upload():
         text = file.read().decode("utf-8", errors="ignore")
 
         chunk_engine = ChunkEngine(document_name, chunk_algorithm, chunk_size)
-        documents = chunk_engine.split(text)
+        documents = chunk_engine.split(text, chunk_size)
 
         all_docs.extend(documents)
 
@@ -286,21 +301,22 @@ def api_upload():
         return jsonify({"error": "no valid files uploaded"}), 400
 
     # DB name
-    base_db_name = db_name_override.strip()
-    db_name = secure_filename(base_db_name)
+    db_name = db_name_override.strip()
     db_path = os.path.join(DATABASE_ROOT, db_name)
     os.makedirs(db_path, exist_ok=True)
+
+    meta = {
+       "embeddings_engine": engine,
+        "embeddings_model": model or (engine == "HuggingFaceEmbeddings" and "sentence-transformers/all-MiniLM-L6-v2") or "nomic-embed-text",
+        "documents": file_metas
+    }
 
     # Build embeddings & persist Chroma
     embeddings_engine = EmbeddingsEngine(db_path=db_path, engine=engine, model_name=model)
     embeddings_engine.build(all_docs)
 
     # Write metadata
-    write_metadata(db_path, {
-       "embeddings_engine": engine,
-        "embeddings_model": model or (engine == "HuggingFaceEmbeddings" and "sentence-transformers/all-MiniLM-L6-v2") or "nomic-embed-text",
-        "documents": file_metas
-    })
+    write_metadata(db_path, meta)
 
     return jsonify({"ok": True, "dbName": db_name})
 

@@ -14,8 +14,8 @@ class ChunkEngine:
     def get_chunkers():
         return algorithms
 
-    def split(self, text: str) -> List[Document]:
-        return self.chunker.split(text)
+    def split(self, text: str, chunk_size: int) -> List[Document]:
+        return self.chunker.split(text, chunk_size)
 
     def _get_chunker(self, document_name:str, algorithm: str, chunk_size: int = 800, chunk_overlap: int = 100):
         if algorithm == "Recursive":

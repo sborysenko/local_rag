@@ -64,41 +64,23 @@ async function renderFileList() {
         li.className = "card file-item";
 
         // === Grid container ===
-        const grid2 = document.createElement("div");
-        grid2.className = "grid-2";
+        const div = document.createElement("div");
+        div.className = "file-item-grid";
 
-        // === First column (file info + document name) ===
-        const col1 = document.createElement("div");
-        col1.className = "grid-1-4";
+        const fileNameLabel = document.createElement('label');
+        fileNameLabel.className = 'grid-space';
+        fileNameLabel.textContent = 'File name:';
+        fileNameLabel.htmlFor = 'fileName' + index;
 
-        const col1Labels = document.createElement("div");
-        col1Labels.className = "file-info field-col";
-        col1Labels.innerHTML = `
-            <label class="grid-space" for="fileName${index}">File name:</label>
-            <label class="grid-space" for="documentName${index}">Document name:</label>
-        `;
+        const fileNameSpan = document.createElement('span');
+        fileNameSpan.className = 'grid-space';
+        fileNameSpan.id = 'fileName' + index;
+        fileNameSpan.textContent = file.name;
 
-        const col1Fields = document.createElement("div");
-        col1Fields.className = "file-info field-col";
-        col1Fields.innerHTML = `
-            <span class="grid-space" id="fileName${index}">${file.name}</span>
-            <input type="text" placeholder="Document name" data-index="${index}" id="documentName${index}">
-        `;
-
-        col1.appendChild(col1Labels);
-        col1.appendChild(col1Fields);
-
-        // === Second column (chunking + size) ===
-        const col2 = document.createElement("div");
-        col2.className = "grid-1-4";
-
-        const col2Labels = document.createElement("div");
-        col2Labels.className = "file-info field-col";
-        col2Labels.innerHTML = `
-            <label class="grid-space" for="chunkSelect${index}">Chunking:</label>
-            <label class="grid-space" for="sizeText${index}">Chunk size:</label>
-        `;
-
+        const chunkSelectLabel = document.createElement('label');
+        chunkSelectLabel.className = 'grid-space';
+        chunkSelectLabel.textContent = 'Chunking:';
+        chunkSelectLabel.htmlFor = 'chunkSelect' + index;
 
         const chunkSelect = document.createElement('select');
         chunkSelect.id = 'chunkSelect' + index;
@@ -109,21 +91,35 @@ async function renderFileList() {
             opt.textContent = name;
             chunkSelect.appendChild(opt);
         }
+
+        const documentNameLabel = document.createElement('label');
+        documentNameLabel.className = 'grid-space';
+        documentNameLabel.textContent = 'Document name:';
+        documentNameLabel.htmlFor = 'documentName' + index;
+
+        const documentNameInput = document.createElement('input');
+        documentNameInput.type = 'text';
+        documentNameInput.placeholder = 'Document name';
+        documentNameInput.id = 'documentName' + index;
+
+        const sizeLabel = document.createElement('label');
+        sizeLabel.className = 'grid-space';
+        sizeLabel.textContent = 'Chunk size:';
+        sizeLabel.htmlFor = 'sizeText' + index;
+
         const sizeText = document.createElement('input');
-        sizeText.type = 'number'
+        sizeText.type = 'number';
         sizeText.id = 'sizeText' + index;
+        sizeText.textContent = 1000;
 
-        const col2Fields = document.createElement("div");
-        col2Fields.className = "file-info field-col";
-        col2Fields.appendChild(chunkSelect)
-        col2Fields.appendChild(sizeText)
-
-        col2.appendChild(col2Labels);
-        col2.appendChild(col2Fields);
-
-        // Append both columns into grid
-        grid2.appendChild(col1);
-        grid2.appendChild(col2);
+        div.appendChild(fileNameLabel);
+        div.appendChild(fileNameSpan);
+        div.appendChild(chunkSelectLabel);
+        div.appendChild(chunkSelect);
+        div.appendChild(documentNameLabel);
+        div.appendChild(documentNameInput);
+        div.appendChild(sizeLabel);
+        div.appendChild(sizeText);
 
         const removeBtn = document.createElement('button');
         removeBtn.textContent = "❌";
@@ -134,7 +130,7 @@ async function renderFileList() {
         });
 
         // Add everything into <li>
-        li.appendChild(grid2);
+        li.appendChild(div);
         li.appendChild(removeBtn);
         fileListEl.appendChild(li);
   });
@@ -177,7 +173,6 @@ uploadBtn.addEventListener('click', async () => {
     if(!res.ok){ throw new Error(await res.text()); }
     const data = await res.json();
     uploadStatus.textContent = 'Done! Redirecting...';
-    setTimeout(() => { window.location.href = '/'; }, 800);
   }catch(err){
     uploadStatus.textContent = 'Error: ' + err.message;
   }

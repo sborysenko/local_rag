@@ -16,8 +16,9 @@
 
   <main class="container">
     <div class="menu-bar">
-      <a class="md-btn" href="/prompts">Prompts & Chunks</a>
-      <a class="md-btn" href="/manage">Manage Documents</a>
+        <a class="md-btn" href="/prompts">Prompts & Chunks</a>
+        <a class="md-btn" href="/manage">Manage Databases</a>
+        <a class="md-btn" href="/upload">Upload Documents</a>
      </div>
 
     <!-- Row 1: Vector Database + Ask -->
@@ -27,8 +28,14 @@
         <div class="field-row">
           <label for="dbSelect">Select DB</label>
           <select id="dbSelect"></select>
+            <button id="addDb" class="md-btn">Add</button>
         </div>
-        <div id="metaBox" class="meta-box"></div>
+        <textarea id="metaBox" class="meta-box" readonly></textarea>
+        <div class="list-container">
+            <h4>Selected databases</h4>
+            <ul id="selected-list">
+            </ul>
+        </div>
       </section>
 
       <section class="card">
@@ -73,5 +80,6 @@
   </footer>
 
   <script src="/static/js/main.js"></script>
+  <script src="/static/js/database.js"></script>
 </body>
 </html>
