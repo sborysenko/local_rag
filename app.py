@@ -8,6 +8,7 @@ import shutil
 from src.ai.prompts_engine import PromptsEngine
 from src.chunkers.chunk_engine import ChunkEngine
 from src.embeddings.embeddings_engine import EmbeddingsEngine
+from src.retreivers.retreivers_engine import RetrieverEngine
 from src.utils.file_utils import allowed_file, read_text_from_file
 from src.utils.metadata import write_metadata, read_metadata
 from src.ai.rag_engine import RAGEngine
@@ -153,21 +154,16 @@ def api_find_chunks():
     if not db_names or not query:
         return jsonify({"error": "dbName and query are required"}), 400
 
-    embeddings_engines = []
+    retriever_engines = []
     metas = []
 
     for db_name in db_names:
-        db_path = os.path.join(DATABASE_ROOT, db_name)
-        meta = read_metadata(db_path)
-        if not meta:
-            return jsonify({"error": "metadata not found for selected DB"}), 404
-
-        embeddings_engine = EmbeddingsEngine(db_path=db_path, engine=meta.get("embeddings_engine"), model_name=meta.get("embeddings_model"))
-        embeddings_engines.append(embeddings_engine)
-        metas.append(meta)
+        retriever_engine = RetrieverEngine.load_retriever(DATABASE_ROOT, db_name)
+        retriever_engines.append(retriever_engine)
+        metas.append(retriever_engine.meta)
 
     prompts_engine = PromptsEngine(chunking_model)
-    rag_engine = RAGEngine(embeddings_engines, prompts_engine, chunking_model, top_k, metas)
+    rag_engine = RAGEngine(retriever_engines, prompts_engine, chunking_model, top_k, metas)
     top, prompts = rag_engine.find_suitable_chunks(query)
 
     print("Find chunks:")
@@ -223,6 +219,56 @@ def preview_chunks():
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+@app.route("/api/upload", methods=["POST"])
+def api_upload():
+    if "files" not in request.files:
+        return jsonify({"error": "no file uploaded"}), 400
+
+    files = request.files.getlist("files")
+    if not files:
+        return jsonify({"error": "no files uploaded"}), 400
+
+    files_info = json.loads(request.form.get("filesInfo", "[]"))
+
+    engine = request.form.get("engine", "HuggingFaceEmbeddings")
+    model = request.form.get("model", "")
+    db_name = request.form.get("dbName", "").strip()
+
+    all_docs = []
+    file_metas = []
+    for file, info in zip(files, files_info):
+        file_meta: dict[str, str] = {}
+
+        if file.filename == "":
+            return jsonify({"error": "empty filename"}), 400
+        if not allowed_file(file.filename):
+            return jsonify({"error": "unsupported file type"}), 400
+
+        file_name = file.filename
+        document_name = info.get("documentName") if info.get("documentName") else file_name
+        chunk_algorithm = info.get("chunker")
+        chunk_size = int(info.get("chunkSize") or 1000)
+        text = file.read().decode("utf-8", errors="ignore")
+
+        chunk_engine = ChunkEngine(document_name, chunk_algorithm, chunk_size)
+        documents = chunk_engine.split(text, chunk_size)
+
+        all_docs.extend(documents)
+
+        file_meta["file_name"] = file_name
+        file_meta["document_name"] = document_name
+        file_meta["chunking_algorithm"] = chunk_algorithm
+        file_meta["chunk_size"] = f"{chunk_size}"
+        file_metas.append(file_meta)
+
+    if not all_docs:
+        return jsonify({"error": "no valid files uploaded"}), 400
+
+    retriever_engine = RetrieverEngine("Simple", engine, model, DATABASE_ROOT, db_name)
+    retriever_engine.build_retriever(all_docs, file_metas)
+
+    return jsonify({"ok": True, "dbName": db_name})
+
 @app.route("/api/run_ai", methods=["POST"])
 def api_run_ai():
     data = request.json or {}
@@ -254,8 +300,9 @@ def api_run_ai():
 
     return jsonify({"chunks": [f"--- {d.metadata} ---\n{d.page_content}" for d in top], "answer": answer})
 
-@app.route("/api/upload", methods=["POST"])
-def api_upload():
+
+
+def api_upload_old():
     if "files" not in request.files:
         return jsonify({"error": "no file uploaded"}), 400
 

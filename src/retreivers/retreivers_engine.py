@@ -1,0 +1,61 @@
+import os
+import json
+from langchain_core.documents import Document
+from src.retreivers.hybrid_retreiver import HybridRetriever
+from src.retreivers.retriever import Retriever
+from src.retreivers.simple_retreiver import SimpleRetriever
+
+RETRIEVERS = ["Simple", "Hybrid"]
+
+
+class RetrieverEngine:
+    def __init__(self, retriever_type: str, embeddings_engine: str, embeddings_model: str, database_root: str, database_name:str):
+        self.database_path = os.path.join(database_root, database_name)
+        os.makedirs(self.database_path, exist_ok=True)
+
+        self.database_root = database_root
+        self.retriever_type = retriever_type
+        self.embeddings_engine = embeddings_engine
+        self.embeddings_model = embeddings_model
+        self.meta = None
+        self.retriever = self._get_retriever(retriever_type, embeddings_engine, embeddings_model, self.database_path)
+
+    def build_retriever(self, documents: list[Document], documents_metadata: list[dict[str, str]])-> "RetrieverEngine":
+        self.retriever.build(documents)
+        self.meta = {
+            "retriever_type": self.retriever_type,
+            "embeddings_engine": self.embeddings_engine,
+            "embeddings_model": self.embeddings_model,
+            "documents": documents_metadata
+        }
+        self._write_metadata(self.database_path, self.meta)
+        return self
+
+    def retrieve(self, query: str, k: int = 5) -> list[Document]:
+        return self.retriever.retrieve(query, k)
+
+    def _get_retriever(self, retriever_type: str, embeddings_engine: str, embeddings_model: str, database_path: str) -> Retriever:
+        if retriever_type == "Simple":
+            return SimpleRetriever(embeddings_engine, embeddings_model, database_path)
+        elif retriever_type == "Hybrid":
+            return HybridRetriever()
+        else:
+            raise ValueError(f"Retriever type '{self.retriever_type}' is not implemented.")
+
+    @classmethod
+    def load_retriever(cls, database_root: str, database_name: str)-> "RetrieverEngine":
+        metadata = cls._load_metadata(database_root, database_name)
+        engine = RetrieverEngine(metadata["retriever_type"], metadata["embeddings_engine"], metadata["embeddings_model"], database_root, database_name)
+        engine.meta = metadata
+        return engine
+
+    @classmethod
+    def _load_metadata(cls, database_root: str, database_name: str)-> dict:
+        metadata_path = os.path.join(database_root, database_name, "metadata.json")
+        with open(metadata_path, "r", encoding="utf-8") as f:
+            return json.load(f)
+
+    @classmethod
+    def _write_metadata(cls, db_path: str, meta: dict[str, str]) -> None:
+        with open(os.path.join(db_path, "metadata.json"), "w", encoding="utf-8") as f:
+            json.dump(meta, f, indent=2, ensure_ascii=False)

@@ -6,7 +6,6 @@ from langchain_core.documents import Document
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_ollama import OllamaEmbeddings
 
-huggingface_embeddings_models = ["sentence-transformers/all-MiniLM-L6-v2", "sentence-transformers/all-mpnet-base-v2", "intfloat/e5-base-v2"]
 
 class EmbeddingsEngine:
     def __init__(self, db_path: str, engine: str, model_name: str):
@@ -14,6 +13,7 @@ class EmbeddingsEngine:
         self.embeddings = self._build_embeddings(engine, model_name)
         # lazy init vectorstore
         self.vs = Chroma(persist_directory=db_path, embedding_function=self.embeddings)
+
 
     def build(self, docs: list[Document]):
         Chroma.from_documents(documents=docs, embedding=self.embeddings, persist_directory=self.db_path)

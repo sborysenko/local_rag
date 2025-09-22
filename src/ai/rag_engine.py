@@ -7,11 +7,12 @@ from langchain_core.documents import Document
 
 from src.ai.prompts_engine import PromptsEngine
 from src.embeddings.embeddings_engine import EmbeddingsEngine
+from src.retreivers.retreivers_engine import RetrieverEngine
 
 
 class RAGEngine:
-    def __init__(self, embeddings_engines: list[EmbeddingsEngine], prompts_engine: PromptsEngine, llm_model: str, top_k:int, meta):
-        self.embeddings_engines = embeddings_engines
+    def __init__(self, retriever_engines: list[RetrieverEngine], prompts_engine: PromptsEngine, llm_model: str, top_k:int, meta):
+        self.retriever_engines = retriever_engines
         self.prompts_engine = prompts_engine
         self.llm_model = llm_model
         self.top_k = top_k
@@ -24,10 +25,10 @@ class RAGEngine:
     def find_suitable_chunks(self, query: str) -> (list[Document], list[str]):
         prompts = self.prompts_engine.build_prompts(query)
         docs = []
-        for embeddings_engine in self.embeddings_engines:
-            docs.extend(embeddings_engine.find_chunks(query, k=self.top_k))
+        for retriever_engine in self.retriever_engines:
+            docs.extend(retriever_engine.retrieve(query, k=self.top_k))
             for prompt in prompts:
-                docs.extend(embeddings_engine.find_chunks(prompt, k=self.top_k))
+                docs.extend(retriever_engine.retrieve(prompt, k=self.top_k))
 
         top = EmbeddingsEngine.top_chunks(docs, k=self.top_k)
         return top, prompts
