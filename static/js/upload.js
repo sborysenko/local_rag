@@ -9,6 +9,7 @@ const currentTheme = localStorage.getItem("theme") || "dark";
 
 const fileInput = document.getElementById('file');
 const fileChooser = document.getElementById('fileChooser');
+const mode = document.getElementById('mode');
 const engine = document.getElementById('engine');
 const model = document.getElementById('model');
 const chunkAlgo = document.getElementById('chunkAlgo');
@@ -164,6 +165,7 @@ uploadBtn.addEventListener('click', async () => {
     };
   });
   form.append('filesInfo', JSON.stringify(fileInfos));
+  form.append('mode', mode.value);
   form.append('engine', engine.value);
   form.append('model', model.value);
   form.append('dbName', dbName.value);

@@ -38,7 +38,7 @@ class RetrieverEngine:
         if retriever_type == "Simple":
             return SimpleRetriever(embeddings_engine, embeddings_model, database_path)
         elif retriever_type == "Hybrid":
-            return HybridRetriever()
+            return HybridRetriever(embeddings_engine, embeddings_model, database_path, 0.5)
         else:
             raise ValueError(f"Retriever type '{self.retriever_type}' is not implemented.")
 

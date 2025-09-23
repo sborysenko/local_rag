@@ -29,17 +29,27 @@
 
     <section class="card">
       <h2>Embeddings Engine</h2>
-      <div class="grid-2">
+      <div class="grid-3">
+        <div class="field-col">
+          <label for="mode">Mode</label>
+          <select id="mode">
+            <option value="Simple" selected>Simple</option>
+            <option value="Hybrid">Hybrid</option>
+          </select>
+        </div>
         <div class="field-col">
           <label for="engine">Embeddings Engine</label>
           <select id="engine">
             <option value="HuggingFaceEmbeddings" selected>HuggingFaceEmbeddings</option>
             <option value="OllamaEmbeddings">OllamaEmbeddings</option>
             <option value="OpenAIEmbeddings">OpenAIEmbeddings</option>
+            <option value="TokenizedHuggingFaceEmbeddings" selected>Tokenized HuggingFaceEmbeddings</option>
+            <option value="TokenizedOllamaEmbeddings">Tokenized OllamaEmbeddings</option>
+            <option value="TokenizedOpenAIEmbeddings">Tokenized OpenAIEmbeddings</option>
           </select>
         </div>
         <div class="field-col">
-          <label for="model">Model</label>
+          <label for="model">Embeddings Model</label>
           <select id="model"></select>
         </div>
       </div>

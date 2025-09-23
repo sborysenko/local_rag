@@ -103,13 +103,13 @@ def list_vector_dbs():
 @app.route("/api/models", methods=["GET"])
 def api_models():
     engine = request.args.get("engine", "HuggingFaceEmbeddings")
-    if engine == "HuggingFaceEmbeddings":
+    if engine.endswith("HuggingFaceEmbeddings"):
         # suggest a few good defaults; users can type other HF models too
         return jsonify(EmbeddingsEngine.get_huggingface_models())
-    elif engine == "OllamaEmbeddings":
+    elif engine.endswith("OllamaEmbeddings"):
         # common embedding models in Ollama
         return jsonify(EmbeddingsEngine.get_ollama_models())
-    elif engine == "OpenAIEmbeddings":
+    elif engine.endswith("OpenAIEmbeddings"):
         # common embedding models in Ollama
         return jsonify(["text-embedding-3-small", "text-embedding-3-large"])
     else:
@@ -194,7 +194,7 @@ def preview_chunks():
         files_info = json.loads(request.form.get("filesInfo", "[]"))
 
         all_chunks = []
-
+        count = 1
         for file, info in zip(files, files_info):
             if file.filename == "":
                 return jsonify({"error": "empty filename"}), 400
@@ -207,13 +207,14 @@ def preview_chunks():
             chunk_size = int(info.get("chunkSize") or 500)
             text = file.read().decode("utf-8", errors="ignore")
 
-            chunk_engine = ChunkEngine(document_name, chunker, chunk_size)
-            documents = chunk_engine.split(text, chunk_size)
+            chunk_engine = ChunkEngine(document_name, str(count), chunker, chunk_size)
+            documents = chunk_engine.split(text)
 
             parts = [f"File: {document_name} — total chunks: {len(documents)}\n"]
             for i, doc in enumerate(documents, start=1):
                 parts.append(f"- Chunk {i} ---- {doc.metadata} ----\n{doc.page_content.strip()}\n")
             all_chunks.append("\n".join(parts))
+            count += 1
 
         return jsonify({"ok": True, "chunks": "\n\n".join(all_chunks)})
     except Exception as e:
@@ -230,12 +231,14 @@ def api_upload():
 
     files_info = json.loads(request.form.get("filesInfo", "[]"))
 
+    mode = request.form.get("mode", "Simple")
     engine = request.form.get("engine", "HuggingFaceEmbeddings")
     model = request.form.get("model", "")
     db_name = request.form.get("dbName", "").strip()
 
     all_docs = []
     file_metas = []
+    count = 1
     for file, info in zip(files, files_info):
         file_meta: dict[str, str] = {}
 
@@ -250,8 +253,8 @@ def api_upload():
         chunk_size = int(info.get("chunkSize") or 1000)
         text = file.read().decode("utf-8", errors="ignore")
 
-        chunk_engine = ChunkEngine(document_name, chunk_algorithm, chunk_size)
-        documents = chunk_engine.split(text, chunk_size)
+        chunk_engine = ChunkEngine(document_name, str(count), chunk_algorithm, chunk_size)
+        documents = chunk_engine.split(text)
 
         all_docs.extend(documents)
 
@@ -261,10 +264,12 @@ def api_upload():
         file_meta["chunk_size"] = f"{chunk_size}"
         file_metas.append(file_meta)
 
+        count += 1
+
     if not all_docs:
         return jsonify({"error": "no valid files uploaded"}), 400
 
-    retriever_engine = RetrieverEngine("Simple", engine, model, DATABASE_ROOT, db_name)
+    retriever_engine = RetrieverEngine(mode, engine, model, DATABASE_ROOT, db_name)
     retriever_engine.build_retriever(all_docs, file_metas)
 
     return jsonify({"ok": True, "dbName": db_name})
@@ -318,7 +323,7 @@ def api_upload_old():
 
     all_docs = []
     file_metas = []
-
+    count = 1
     for file, info in zip(files, files_info):
         file_meta: dict[str, str] = {}
 
@@ -333,8 +338,8 @@ def api_upload_old():
         chunk_size = int(info.get("chunkSize") or 500)
         text = file.read().decode("utf-8", errors="ignore")
 
-        chunk_engine = ChunkEngine(document_name, chunk_algorithm, chunk_size)
-        documents = chunk_engine.split(text, chunk_size)
+        chunk_engine = ChunkEngine(document_name, str(count), chunk_algorithm, chunk_size)
+        documents = chunk_engine.split(text)
 
         all_docs.extend(documents)
 
@@ -343,6 +348,8 @@ def api_upload_old():
         file_meta["chunking_algorithm"] = chunk_algorithm
         file_meta["chunk_size"] = f"{chunk_size}"
         file_metas.append(file_meta)
+
+        count += 1
 
     if not all_docs:
         return jsonify({"error": "no valid files uploaded"}), 400

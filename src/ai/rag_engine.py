@@ -23,10 +23,10 @@ class RAGEngine:
             self.llm = ChatOllama(model=llm_model)
 
     def find_suitable_chunks(self, query: str) -> (list[Document], list[str]):
-        prompts = self.prompts_engine.build_prompts(query)
+        prompts = [query]
+        # prompts.extend(self.prompts_engine.build_prompts(query))
         docs = []
         for retriever_engine in self.retriever_engines:
-            docs.extend(retriever_engine.retrieve(query, k=self.top_k))
             for prompt in prompts:
                 docs.extend(retriever_engine.retrieve(prompt, k=self.top_k))
 

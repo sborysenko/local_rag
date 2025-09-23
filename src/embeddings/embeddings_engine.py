@@ -3,14 +3,17 @@ import os
 from langchain_chroma import Chroma
 from langchain_community.embeddings import OpenAIEmbeddings
 from langchain_core.documents import Document
+from langchain_core.embeddings import Embeddings
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_ollama import OllamaEmbeddings
+
+from src.embeddings.tokenized_embeddings import TokenizedEmbeddings
 
 
 class EmbeddingsEngine:
     def __init__(self, db_path: str, engine: str, model_name: str):
         self.db_path = db_path
-        self.embeddings = self._build_embeddings(engine, model_name)
+        self.embeddings = self._build_embedder(engine, model_name)
         # lazy init vectorstore
         self.vs = Chroma(persist_directory=db_path, embedding_function=self.embeddings)
 
@@ -64,16 +67,15 @@ class EmbeddingsEngine:
         model_names = [model.strip() for model in models.split(',')]
         return model_names
 
-
-    def _build_embeddings(self, engine: str, model_name: str):
+    @staticmethod
+    def _build_embedder(engine: str, model_name: str) -> Embeddings:
         if engine == "HuggingFaceEmbeddings":
-            return HuggingFaceEmbeddings(model_name=model_name or "sentence-transformers/all-MiniLM-L6-v2")
+            return HuggingFaceEmbeddings(model_name=model_name)
         elif engine == "OllamaEmbeddings":
-            return OllamaEmbeddings(model=model_name or "nomic-embed-text")
+            return OllamaEmbeddings(model=model_name)
         elif engine == "OpenAIEmbeddings":
-            return OpenAIEmbeddings(
-                model=model_name or "text-embedding-3-small",
-                api_key=os.getenv("OPENAI_API_KEY"),
-            )
+            return OpenAIEmbeddings(model=model_name, api_key=os.getenv("OPENAI_API_KEY"))
+        elif engine.startswith("Tokenized"):
+            return TokenizedEmbeddings(engine=engine, model=model_name)
         else:
             raise ValueError(f"Unknown embeddings engine: {engine}")

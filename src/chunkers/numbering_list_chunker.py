@@ -4,8 +4,9 @@ from langchain_core.documents import Document
 from src.chunkers.chunker import Chunker
 
 class NumberingListChunker(Chunker):
-    def __init__(self, document_name:str, chunk_size: int = 800):
+    def __init__(self, document_name:str, document_id: str, chunk_size: int = 800):
         self.document_name = document_name
+        self.document_id = document_id
         self.chunk_size = chunk_size
 
     @staticmethod
@@ -66,7 +67,7 @@ class NumberingListChunker(Chunker):
             return True
         return False
 
-    def split(self, text: str, max_len:int = 1000) -> list[Document]:
+    def split(self, text: str) -> list[Document]:
         documents: list[Document] = []
 
         # Candidate pattern: numbering groups that END with a dot, e.g. "1.", "1.1.", "2.3.4."
@@ -151,5 +152,8 @@ class NumberingListChunker(Chunker):
                         metadata={"document": self.document_name, "article": article_num},
                     )
                 )
+
+        for idx, document in enumerate(documents, 1):
+            document.metadata['id'] = f"{self.document_id}_{idx}"
 
         return documents
