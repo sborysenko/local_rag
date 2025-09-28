@@ -11,9 +11,10 @@ from src.embeddings.tokenized_embeddings import TokenizedEmbeddings
 
 
 class EmbeddingsEngine:
-    def __init__(self, db_path: str, engine: str, model_name: str):
+    def __init__(self, db_path: str, engine: str, model_name: str, threshold: float = 0.5):
         self.db_path = db_path
         self.embeddings = self._build_embedder(engine, model_name)
+        self.threshold = threshold
         # lazy init vectorstore
         self.vs = Chroma(persist_directory=db_path, embedding_function=self.embeddings)
 
@@ -21,37 +22,41 @@ class EmbeddingsEngine:
     def build(self, docs: list[Document]):
         Chroma.from_documents(documents=docs, embedding=self.embeddings, persist_directory=self.db_path)
 
-    def find_chunks(self, query: str, k: int = 5) -> list[Document]:
+    def find_chunks(self, query: str, k: int = 5, use_threshold: bool = True) -> list[Document]:
+        # Dense distances (Euclidean) are converted to similarities with 1/(1+dist).
         docs = []
         results = self.vs.similarity_search_with_score(query, k=k)
         for result in results:
             doc = result[0]
-            doc.metadata["score"] = result[1]
-            docs.append(doc)
+            doc.metadata["score"] = 1.0 / (1.0 + float(result[1]))
+            if (not use_threshold) or doc.metadata["score"] >= self.threshold:
+                docs.append(doc)
         return docs
+
+    def get_document(self, id: str) -> Document:
+        documents = self.vs.get_by_ids([id])
+        if len(documents) > 0:
+            return documents[0]
+        raise Exception("Document not found")
+
+    def get_documents(self, ids: list[str]) -> list[Document]:
+        documents = []
+        for id in ids:
+            documents.extend(self.vs.get_by_ids([id]))
+        return documents
 
     @staticmethod
     def sort_chunks(chunks: list[Document])->list[Document]:
-        # Step 1: Remove duplicates (keep only best score per article)
-        best_chunks = {}
-        for doc in chunks:
-            article = doc.metadata.get("article")
-            score = doc.metadata.get("score", float("-inf"))
-
-            # Keep doc only if it's the first one OR has a higher score
-            if article not in best_chunks or score > best_chunks[article].metadata["score"]:
-                best_chunks[article] = doc
-
-        # Step 2: Sort unique docs by score (descending)
-        sorted_docs = sorted(best_chunks.values(), key=lambda d: d.metadata["score"], reverse=True)
-
-        # Step 3: Take top K
-        return sorted_docs
+        sorted_chunks = sorted(chunks, key=lambda doc: doc.metadata.get("score", 0), reverse=True)
+        return sorted_chunks
 
     @staticmethod
-    def top_chunks(chunks: list[Document], k:int=5)->list[Document]:
+    def top_chunks(chunks: list[Document], k: int = 5) -> list[Document]:
         # Step 3: Take top K
         return EmbeddingsEngine.sort_chunks(chunks)[:k]
+
+    def get_documents_metadata(self)-> list[dict[str, str]]:
+        return self.vs.get(include=["metadatas"])
 
     @staticmethod
     def get_huggingface_models():

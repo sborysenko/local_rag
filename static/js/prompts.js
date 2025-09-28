@@ -15,6 +15,7 @@ const currentTheme = localStorage.getItem("theme") || "dark";
 
 const chunkingModel = document.getElementById('chunkingModel');
 const topK = document.getElementById('topK');
+const threshold = document.getElementById('threshold');
 const userPrompt = document.getElementById('userPrompt');
 const promptsBox = document.getElementById('promptsBox');
 const chunksBox = document.getElementById('chunksBox');
@@ -25,9 +26,15 @@ const status = document.getElementById('status');
 async function loadPromptsModels(){
   const models = await fetchJSON('/api/llm_models');
   chunkingModel.innerHTML = '';
+  const noModelOpt = document.createElement('option');
+    noModelOpt.value = "NoModel";
+    noModelOpt.textContent = "No prompts model";
+    chunkingModel.appendChild(noModelOpt);
+
   for(const m of models){
     const opt = document.createElement('option');
-    opt.value = m; opt.textContent = m;
+    opt.value = m;
+    opt.textContent = m;
     chunkingModel.appendChild(opt);
   }
 }
@@ -57,7 +64,8 @@ findChunksBtn.addEventListener('click', async () => {
     dbNames: getSelectedDatabases(),
     query: userPrompt.value,
     topK: parseInt(topK.value || '5'),
-    chunkingModel: chunkingModel.value
+    chunkingModel: chunkingModel.value,
+    threshold: parseFloat(threshold.value || '0.5')
   };
   try{
     const res = await postJSON('/api/find_chunks', payload);

@@ -150,6 +150,7 @@ def api_find_chunks():
     query = data.get("query", "").strip()
     chunking_model = data.get("chunkingModel")
     top_k = int(data.get("topK", DEFAULT_TOP_K))
+    threshold = data.get("threshold")
 
     if not db_names or not query:
         return jsonify({"error": "dbName and query are required"}), 400
@@ -158,25 +159,13 @@ def api_find_chunks():
     metas = []
 
     for db_name in db_names:
-        retriever_engine = RetrieverEngine.load_retriever(DATABASE_ROOT, db_name)
+        retriever_engine = RetrieverEngine.load_retriever(DATABASE_ROOT, db_name, threshold)
         retriever_engines.append(retriever_engine)
         metas.append(retriever_engine.meta)
 
     prompts_engine = PromptsEngine(chunking_model)
     rag_engine = RAGEngine(retriever_engines, prompts_engine, chunking_model, top_k, metas)
-    top, prompts = rag_engine.find_suitable_chunks(query)
-
-    print("Find chunks:")
-    meta = {
-        "prompt_model" : chunking_model,
-        "databases": metas,
-    }
-    print(json.dumps(meta, indent=2, ensure_ascii=False))
-    print(f"User query: {query}")
-    print (f"Generated prompts:")
-    outs = [f"{d.metadata} ---\n{d.page_content}" for d in top]
-    for out in outs:
-        print(out)
+    top, prompts = rag_engine.find_suitable_chunks(query, True)
 
     return jsonify({"chunks": [f"--- {d.metadata} ---\n{d.page_content}" for d in top], "prompts": prompts})
 
@@ -282,97 +271,24 @@ def api_run_ai():
     prompt_model = data.get("promptModel")
     llm_model = data.get("llmModel") or "llama3"
     top_k = int(data.get("topK", DEFAULT_TOP_K))
+    threshold = data.get("threshold")
 
     if not db_names or not query:
         return jsonify({"error": "dbNames and query are required"}), 400
 
-    embeddings_engines = []
+    retriever_engines = []
     metas = []
 
     for db_name in db_names:
-        db_path = os.path.join(DATABASE_ROOT, db_name)
-        meta = read_metadata(db_path)
-        if not meta:
-            return jsonify({"error": "metadata not found for selected DB"}), 404
-
-        embeddings_engine = EmbeddingsEngine(db_path=db_path, engine=meta.get("embeddings_engine"), model_name=meta.get("embeddings_model"))
-        embeddings_engines.append(embeddings_engine)
-        metas.append(meta)
+        retriever_engine = RetrieverEngine.load_retriever(DATABASE_ROOT, db_name, threshold)
+        retriever_engines.append(retriever_engine)
+        metas.append(retriever_engine.meta)
 
     prompts_engine = PromptsEngine(prompt_model)
-    rag_engine = RAGEngine(embeddings_engines, prompts_engine, llm_model, top_k, meta=metas)
+    rag_engine = RAGEngine(retriever_engines, prompts_engine, llm_model, top_k, meta=metas)
     answer, top = rag_engine.answer_query(query)
 
     return jsonify({"chunks": [f"--- {d.metadata} ---\n{d.page_content}" for d in top], "answer": answer})
-
-
-
-def api_upload_old():
-    if "files" not in request.files:
-        return jsonify({"error": "no file uploaded"}), 400
-
-    files = request.files.getlist("files")
-    if not files:
-        return jsonify({"error": "no files uploaded"}), 400
-
-    files_info = json.loads(request.form.get("filesInfo", "[]"))
-
-    engine = request.form.get("engine", "HuggingFaceEmbeddings")
-    model = request.form.get("model", "")
-    db_name_override = request.form.get("dbName", "")
-
-    all_docs = []
-    file_metas = []
-    count = 1
-    for file, info in zip(files, files_info):
-        file_meta: dict[str, str] = {}
-
-        if file.filename == "":
-            return jsonify({"error": "empty filename"}), 400
-        if not allowed_file(file.filename):
-            return jsonify({"error": "unsupported file type"}), 400
-
-        file_name = file.filename
-        document_name = info.get("documentName") if info.get("documentName") else file_name
-        chunk_algorithm = info.get("chunker")
-        chunk_size = int(info.get("chunkSize") or 500)
-        text = file.read().decode("utf-8", errors="ignore")
-
-        chunk_engine = ChunkEngine(document_name, str(count), chunk_algorithm, chunk_size)
-        documents = chunk_engine.split(text)
-
-        all_docs.extend(documents)
-
-        file_meta["file_name"] = file_name
-        file_meta["document_name"] = document_name
-        file_meta["chunking_algorithm"] = chunk_algorithm
-        file_meta["chunk_size"] = f"{chunk_size}"
-        file_metas.append(file_meta)
-
-        count += 1
-
-    if not all_docs:
-        return jsonify({"error": "no valid files uploaded"}), 400
-
-    # DB name
-    db_name = db_name_override.strip()
-    db_path = os.path.join(DATABASE_ROOT, db_name)
-    os.makedirs(db_path, exist_ok=True)
-
-    meta = {
-       "embeddings_engine": engine,
-        "embeddings_model": model or (engine == "HuggingFaceEmbeddings" and "sentence-transformers/all-MiniLM-L6-v2") or "nomic-embed-text",
-        "documents": file_metas
-    }
-
-    # Build embeddings & persist Chroma
-    embeddings_engine = EmbeddingsEngine(db_path=db_path, engine=engine, model_name=model)
-    embeddings_engine.build(all_docs)
-
-    # Write metadata
-    write_metadata(db_path, meta)
-
-    return jsonify({"ok": True, "dbName": db_name})
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000)

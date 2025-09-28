@@ -9,7 +9,9 @@ from langchain.chains import LLMChain
 class PromptsEngine:
     def __init__(self, llm_model: str):
         self.llm_model = llm_model
-        if self.llm_model == "gpt-5-mini":
+        if self.llm_model == "NoModel":
+            self.llm = None
+        elif self.llm_model == "gpt-5-mini":
             self.llm = ChatOpenAI(model="gpt-5-mini", api_key=os.getenv("OPENAI_API_KEY"))
         else:
             self.llm = ChatOllama(model=llm_model)
@@ -19,6 +21,9 @@ class PromptsEngine:
         return ["llama3.1:latest", "hf.co/bartowski/Llama-3.1-Tulu-3-8B-GGUF:Q4_K_M", "hf.co/bartowski/aya-23-8B-GGUF:Q4_K_M", "gpt-5-mini"]
 
     def build_prompts(self, query: str) -> list[str]:
+        if not self.llm:
+            return []
+
         template = """
         Тобі дано оригінальний пошуковий запит користувача:
         "{query}"

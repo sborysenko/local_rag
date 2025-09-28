@@ -1,5 +1,6 @@
 import os
 import json
+import time
 from datetime import datetime
 from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
@@ -22,18 +23,51 @@ class RAGEngine:
         else:
             self.llm = ChatOllama(model=llm_model)
 
-    def find_suitable_chunks(self, query: str) -> (list[Document], list[str]):
+    def find_suitable_chunks(self, query: str, log: bool = False) -> (list[Document], list[str]):
         prompts = [query]
-        # prompts.extend(self.prompts_engine.build_prompts(query))
-        docs = []
+        prompts.extend(self.prompts_engine.build_prompts(query))
+        docs: list[Document] = []
         for retriever_engine in self.retriever_engines:
             for prompt in prompts:
-                docs.extend(retriever_engine.retrieve(prompt, k=self.top_k))
+                result = retriever_engine.retrieve(prompt, k=self.top_k)
+                for res in result:
+                    docs.append(res)
 
         top = EmbeddingsEngine.top_chunks(docs, k=self.top_k)
+
+        if log:
+            # Формуємо дані для логування
+            log_entry = {
+                "timestamp": datetime.utcnow().isoformat(),
+                "user_query": query,
+                "doc_summary": [
+                    {
+                        "document": d.metadata.get("document"),
+                        "article": d.metadata.get("article"),
+                        "score": d.metadata.get("score"),
+                    }
+                    for d in top
+                ],
+                "documents": [
+                    {
+                        "document": d.metadata.get("document"),
+                        "article": d.metadata.get("article"),
+                        "score": d.metadata.get("score"),
+                        "content": d.page_content,
+                    }
+                    for d in top
+                ],
+                "prompts": [p for p in prompts],
+                "prompts_model": self.prompts_engine.llm_model,
+                "databases" : self.meta,
+            }
+            RAGEngine._write_log(log_entry, "chunks")
+
         return top, prompts
 
     def answer_query(self, query: str) -> (str, list[Document]):
+        start_time = time.time()
+
         # Отримуємо релевантні документи
         docs, prompts = self.find_suitable_chunks(query)
 
@@ -104,19 +138,27 @@ class RAGEngine:
         except Exception:
             text = str(answer)
 
+        end_time = time.time()
+        elapsed_time = end_time - start_time  # in seconds
+        minutes, seconds = divmod(int(elapsed_time), 60)
+        print(f"Execution time: {minutes}m:{seconds}s")
+
         # Формуємо дані для логування
         log_entry = {
             "timestamp": datetime.utcnow().isoformat(),
+            "execution_time": f"{minutes}m:{seconds}s",
             "user_query": query,
             "documents": [
                 {
                     "document": d.metadata.get("document"),
                     "article": d.metadata.get("article"),
+                    "score": d.metadata.get("score"),
                     "content": d.page_content,
                 }
                 for d in docs
             ],
             "prompts": [p for p in prompts],
+            "prompts_model": self.prompts_engine.llm_model,
             "ai_request": prompt,
             "ai_answer": text,
             "prompts_engine_model": getattr(self.prompts_engine, "llm_model", None),
@@ -125,21 +167,23 @@ class RAGEngine:
         }
 
         # Записуємо у JSON-файл (append mode)
-        RAGEngine._write_log(log_entry)
+        RAGEngine._write_log(log_entry, "runs")
 
         return text, docs
 
     @staticmethod
-    def _write_log(log_entry):
+    def _write_log(log_entry, log_type):
         try:
-            log_dir = "log"
+            log_root = "log"
+            os.makedirs(log_root, exist_ok=True)
+            log_dir = os.path.join(log_root, log_type)
             os.makedirs(log_dir, exist_ok=True)
 
             # Build filename with today's date
             date_str = datetime.now().strftime("%Y-%m-%d")
-            log_file = os.path.join(log_dir, f"ai_calls_log_{date_str}.json")
+            log_file = os.path.join(log_dir, f"log_{date_str}.json")
 
             with open(log_file, "a", encoding="utf-8") as f:
-                f.write(json.dumps(log_entry, indent=4, ensure_ascii=False) + "\n")
+                f.write(json.dumps(log_entry, indent=4, ensure_ascii=False) + ",\n")
         except Exception as e:
             print(f"Failed to write log: {e}")

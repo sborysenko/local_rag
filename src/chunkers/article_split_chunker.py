@@ -32,7 +32,7 @@ class ArticleSplitChunker(Chunker):
                 final_chunks.append(chunk)
             else:
                 # Step 3: Split at ".\n" boundaries
-                parts = re.split(r'(?<=[;.])\n', chunk.page_content)  # keep sentence boundaries
+                parts = re.split(r'(?<=[;.])\r?\n', chunk.page_content)  # keep sentence boundaries, handle \n and \r\n
                 current = ""
                 for part in parts:
                     current += part + "\n"
