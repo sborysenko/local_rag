@@ -8,9 +8,10 @@ import shutil
 from src.ai.prompts_engine import PromptsEngine
 from src.chunkers.chunk_engine import ChunkEngine
 from src.embeddings.embeddings_engine import EmbeddingsEngine
+from pipeline import run_pipeline
 from src.retreivers.retreivers_engine import RetrieverEngine
-from src.utils.file_utils import allowed_file, read_text_from_file
-from src.utils.metadata import write_metadata, read_metadata
+from src.utils.file_utils import allowed_file
+from src.utils.metadata import read_metadata
 from src.ai.rag_engine import RAGEngine
 from src.utils.ollama_models import get_ollama_llm_models
 
@@ -107,11 +108,11 @@ def api_models():
         # suggest a few good defaults; users can type other HF models too
         return jsonify(EmbeddingsEngine.get_huggingface_models())
     elif engine.endswith("OllamaEmbeddings"):
-        # common embedding models in Ollama
         return jsonify(EmbeddingsEngine.get_ollama_models())
     elif engine.endswith("OpenAIEmbeddings"):
-        # common embedding models in Ollama
         return jsonify(["text-embedding-3-small", "text-embedding-3-large"])
+    elif engine.endswith("HuggingFaceInferenceEmbeddings"):
+        return jsonify(EmbeddingsEngine.get_hf_inference_models())
     else:
         return jsonify([]), 400
 
@@ -276,17 +277,7 @@ def api_run_ai():
     if not db_names or not query:
         return jsonify({"error": "dbNames and query are required"}), 400
 
-    retriever_engines = []
-    metas = []
-
-    for db_name in db_names:
-        retriever_engine = RetrieverEngine.load_retriever(DATABASE_ROOT, db_name, threshold)
-        retriever_engines.append(retriever_engine)
-        metas.append(retriever_engine.meta)
-
-    prompts_engine = PromptsEngine(prompt_model)
-    rag_engine = RAGEngine(retriever_engines, prompts_engine, llm_model, top_k, meta=metas)
-    answer, top = rag_engine.answer_query(query)
+    answer, top = run_pipeline(db_names, llm_model, prompt_model, query, threshold, top_k)
 
     return jsonify({"chunks": [f"--- {d.metadata} ---\n{d.page_content}" for d in top], "answer": answer})
 

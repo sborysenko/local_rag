@@ -3,8 +3,7 @@ import os
 
 from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
-from langchain.prompts import PromptTemplate
-from langchain.chains import LLMChain
+from langchain_core.prompts import PromptTemplate
 
 class PromptsEngine:
     def __init__(self, llm_model: str):

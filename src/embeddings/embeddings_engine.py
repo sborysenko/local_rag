@@ -7,6 +7,7 @@ from langchain_core.embeddings import Embeddings
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_ollama import OllamaEmbeddings
 
+from src.embeddings.hf_inference_embeddings import HuggingFaceInferenceEmbeddings
 from src.embeddings.tokenized_embeddings import TokenizedEmbeddings
 
 
@@ -67,6 +68,10 @@ class EmbeddingsEngine:
         return EmbeddingsEngine._get_models("OLLAMA_EMBEDDINGS")
 
     @staticmethod
+    def get_hf_inference_models():
+        return HuggingFaceInferenceEmbeddings.get_models()
+
+    @staticmethod
     def _get_models(key: str):
         models = os.getenv(key)
         model_names = [model.strip() for model in models.split(',')]
@@ -80,6 +85,8 @@ class EmbeddingsEngine:
             return OllamaEmbeddings(model=model_name)
         elif engine == "OpenAIEmbeddings":
             return OpenAIEmbeddings(model=model_name, api_key=os.getenv("OPENAI_API_KEY"))
+        elif engine == "HuggingFaceInferenceEmbeddings":
+            return HuggingFaceInferenceEmbeddings(model=model_name)
         elif engine.startswith("Tokenized"):
             return TokenizedEmbeddings(engine=engine, model=model_name)
         else:

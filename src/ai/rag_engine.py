@@ -65,8 +65,9 @@ class RAGEngine:
 
         return top, prompts
 
-    def answer_query(self, query: str) -> (str, list[Document]):
-        start_time = time.time()
+    def answer_query(self, query: str, start_time: float = 0.0) -> (str, list[Document]):
+        if start_time == 0.0:
+            start_time = time.time()
 
         # Отримуємо релевантні документи
         docs, prompts = self.find_suitable_chunks(query)

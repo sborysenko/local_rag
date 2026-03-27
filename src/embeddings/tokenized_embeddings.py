@@ -6,6 +6,8 @@ from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_ollama import OllamaEmbeddings
 from langchain_openai import OpenAIEmbeddings
 
+from src.embeddings.hf_inference_embeddings import HuggingFaceInferenceEmbeddings
+
 
 class TokenizedEmbeddings(Embeddings):
     def __init__(self, engine: str, model: str):
@@ -31,6 +33,8 @@ class TokenizedEmbeddings(Embeddings):
             return OllamaEmbeddings(model=model_name)
         elif engine == "TokenizedOpenAIEmbeddings":
             return OpenAIEmbeddings(model=model_name, api_key=os.getenv("OPENAI_API_KEY"))
+        elif engine == "TokenizedHuggingFaceInferenceEmbeddings":
+            return HuggingFaceInferenceEmbeddings(model=model_name)
         else:
             raise ValueError(f"Unknown embeddings engine: {engine}")
 
